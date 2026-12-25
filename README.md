@@ -7,9 +7,7 @@ of the TV picture over Wi-Fi and streams them to the Hue bridge.
 Samsung TV (TizenAmbilight) --UDP--> ESP32 --Hue Entertainment (DTLS)--> Hue bridge --> lamps
 ```
 
-> [!NOTE]
-> The desktop version works with a Samsung Q95T and two Hue Play bars. The ESP32 firmware builds and its colour code is tested, but
-> it has not been confirmed on hardware yet.
+Tested with a Samsung Q95T (2020), two Hue Play bars and an ESP32-D0WDQ6.
 
 ## Features
 
@@ -58,6 +56,7 @@ Open `http://<tv-ip>:8765` and set:
 | `gamma` | `1` | same |
 | `adaptiveGamma` | `0` | same |
 | `targetFps` | `12` | see below |
+| `bars`, `barRows` | `1` | reads the colours inside the black bars of wide films. May misfire in very dark scenes |
 
 A 2020 Q95T delivered only about 150 new pictures per 10 seconds. Without a limit the app used them up early and the
 colours froze for 2 to 6 seconds, every 10 seconds. If yours freezes in a fixed rhythm, lower `targetFps`.

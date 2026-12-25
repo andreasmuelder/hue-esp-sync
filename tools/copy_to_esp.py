@@ -20,8 +20,11 @@ def main():
     data = json.loads(SAVED.read_text(encoding="utf-8"))
     data["fingerprint"] = hashlib.sha256(ssl.PEM_cert_to_DER_cert(data.pop("cert"))).hexdigest()
     line = b"IMPORT " + json.dumps(data).encode() + b"\n"
-    with serial.Serial(args.port, 115200, timeout=1) as port:
-        time.sleep(3)  # opening the port restarts most boards
+    port = serial.Serial(baudrate=115200, timeout=1)
+    port.port = args.port
+    port.dtr = port.rts = False  # otherwise some boards stay in reset while the port is open
+    with port:
+        time.sleep(3)  # opening the port may restart the board
         port.reset_input_buffer()
         for i in range(0, len(line), 256):
             port.write(line[i:i + 256])

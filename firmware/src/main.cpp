@@ -10,6 +10,14 @@
 SET_LOOP_TASK_STACK_SIZE(16 * 1024);
 
 extern const char kPage[] asm("_binary_web_index_html_start");
+extern const char kManifestStart[] asm("_binary_web_manifest_json_start");
+extern const char kManifestEnd[] asm("_binary_web_manifest_json_end");
+extern const char kIcon180Start[] asm("_binary_web_icon_180_png_start");
+extern const char kIcon180End[] asm("_binary_web_icon_180_png_end");
+extern const char kIcon192Start[] asm("_binary_web_icon_192_png_start");
+extern const char kIcon192End[] asm("_binary_web_icon_192_png_end");
+extern const char kIcon512Start[] asm("_binary_web_icon_512_png_start");
+extern const char kIcon512End[] asm("_binary_web_icon_512_png_end");
 
 namespace {
 constexpr const char* kHostname = "hue-ambilight";
@@ -22,7 +30,7 @@ constexpr uint32_t kConnectMs = 25000, kPortalRetryMs = 180000, kResetHoldMs = 5
 Ambilight ambilight;
 WebServer server(80);
 DNSServer dns;
-String uiPassword;
+String uiPassword, sessionCookie;
 bool portal = false;
 
 String escapeHtml(String s) {
@@ -37,6 +45,25 @@ void sendJson(int code, const String& body) {
     server.send(code, "application/json", body);
 }
 
+// The cookie keeps installed home screen apps signed in, they forget basic authentication.
+bool signedIn() {
+    if (uiPassword.isEmpty()) return true;
+    if (server.header("Cookie").indexOf(sessionCookie) >= 0) return true;
+    if (!server.authenticate(kUser, uiPassword.c_str())) return false;
+    server.sendHeader("Set-Cookie", sessionCookie + "; Max-Age=31536000; Path=/; HttpOnly; SameSite=Strict");
+    return true;
+}
+
+String createSessionCookie() {
+    String token = "session=";
+    for (int i = 0; i < 4; i++) {
+        char part[9];
+        snprintf(part, sizeof part, "%08x", unsigned(esp_random()));
+        token += part;
+    }
+    return token;
+}
+
 // Rejects foreign host names (DNS rebinding) and asks for the password, if one is set.
 bool allowed() {
     String host = server.hostHeader();
@@ -46,7 +73,7 @@ bool allowed() {
         sendJson(403, "{\"error\":\"Unbekannte Adresse\"}");
         return false;
     }
-    if (!uiPassword.isEmpty() && !server.authenticate(kUser, uiPassword.c_str())) {
+    if (!signedIn()) {
         server.requestAuthentication();
         return false;
     }
@@ -72,6 +99,13 @@ void onGet(const char* path, String (Ambilight::*action)()) {
     });
 }
 
+void onFile(const char* path, const char* type, const char* start, const char* end) {
+    server.on(path, HTTP_GET, [=] {
+        server.sendHeader("Cache-Control", "max-age=86400");
+        server.send_P(200, type, start, end - start);
+    });
+}
+
 template <typename Action>
 void onPost(const char* path, Action action) {
     server.on(path, HTTP_POST, [action] {
@@ -90,11 +124,15 @@ void startApp() {
     Serial.printf("Ready: http://%s/ or http://%s.local/\n", WiFi.localIP().toString().c_str(), kHostname);
     MDNS.begin(kHostname);
     MDNS.addService("http", "tcp", 80);
-    static const char* headers[] = {"Content-Type"};
-    server.collectHeaders(headers, 1);
+    static const char* headers[] = {"Content-Type", "Cookie"};
+    server.collectHeaders(headers, 2);
     server.on("/", HTTP_GET, [] {
         if (allowed()) server.send_P(200, "text/html; charset=utf-8", kPage);
     });
+    onFile("/manifest.json", "application/manifest+json", kManifestStart, kManifestEnd);
+    onFile("/icon-180.png", "image/png", kIcon180Start, kIcon180End);
+    onFile("/icon-192.png", "image/png", kIcon192Start, kIcon192End);
+    onFile("/icon-512.png", "image/png", kIcon512Start, kIcon512End);
     onGet("/setup", &Ambilight::setup);
     onGet("/state", &Ambilight::state);
     onPost("/find", [](JsonObjectConst) { return ambilight.find(); });
@@ -136,6 +174,7 @@ void startPortal() {
         prefs.putString("ssid", server.arg("ssid"));
         prefs.putString("pass", server.arg("pass"));
         prefs.putString("ui", server.arg("ui"));
+        prefs.remove("session");
         prefs.end();
         server.send(200, "text/html; charset=utf-8",
                     "<meta charset=utf-8><body style='font:18px system-ui;padding:2em'>Gespeichert. Verbinde dein Handy "
@@ -190,6 +229,12 @@ void setup() {
     prefs.begin("network", false);
     const String ssid = prefs.getString("ssid", ""), pass = prefs.getString("pass", "");
     uiPassword = prefs.getString("ui", "");
+    sessionCookie = prefs.getString("session", "");
+    if (sessionCookie.isEmpty()) {
+        WiFi.mode(WIFI_STA);  // esp_random needs the radio for real randomness
+        sessionCookie = createSessionCookie();
+        prefs.putString("session", sessionCookie);
+    }
     prefs.end();
 
     WiFi.persistent(false);

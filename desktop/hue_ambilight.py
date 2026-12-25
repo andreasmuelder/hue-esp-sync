@@ -26,7 +26,9 @@ try:
 except ImportError:
     sys.exit("Missing package, please run:  python -m pip install python-mbedtls==2.10.1")
 
-PAGE = Path(__file__).resolve().parent.parent / "firmware/web/index.html"
+WEB = Path(__file__).resolve().parent.parent / "firmware/web"
+FILES = {"/": ("index.html", "text/html; charset=utf-8"), "/manifest.json": ("manifest.json", "application/manifest+json"),
+         **{f"/icon-{n}.png": (f"icon-{n}.png", "image/png") for n in (180, 192, 512)}}
 SAVED = Path.home() / ".hue_ambilight.json"
 AREA_NAME = "TV Ambilight"
 RATE = 50          # packets per second to the bridge
@@ -577,8 +579,9 @@ def start_web(port, app):
         def do_GET(self):
             if self.headers.get("Host") not in hosts:
                 self.reply(403, b"{}")
-            elif self.path == "/":
-                self.reply(200, PAGE.read_bytes(), "text/html; charset=utf-8")
+            elif self.path in FILES:
+                name, kind = FILES[self.path]
+                self.reply(200, (WEB / name).read_bytes(), kind)
             elif self.path in ("/state", "/setup"):
                 self.answer(getattr(app, self.path[1:]))
             else:

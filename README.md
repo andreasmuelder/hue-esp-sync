@@ -42,6 +42,9 @@ The web interface is in German.
 4. Drag your lamps to their places.
 5. Point the TV to the ESP32, see below.
 
+On an iPhone or iPad, *Share > Add to Home Screen* installs the web interface as an app. Android needs HTTPS for that and
+only adds a shortcut.
+
 To change the Wi-Fi later, hold the BOOT button for five seconds.
 
 ## Set up the TV

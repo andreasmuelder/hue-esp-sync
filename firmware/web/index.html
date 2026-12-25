@@ -1,0 +1,158 @@
+<!doctype html><html lang="de"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>Hue-Ambilight</title>
+<style>
+:root{--wall:#26211e;--panel:#322b27;--line:#4b413a;--ink:#f4ece4;--soft:#b9aa9d;--accent:#ffb45e;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--wall);color:var(--ink);font:16px/1.45 "Segoe UI",system-ui,sans-serif}
+header{display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center;padding:14px 22px}
+h1{font-size:20px;margin:0}h2{font-size:16px;margin:0 0 10px}h3{font-size:13px;color:var(--soft);margin:14px 0 6px;font-weight:600}
+#status{flex:1;min-width:200px;color:var(--soft)}#status.bad{color:#ff9d8a}
+button,input{font:inherit;color:inherit}
+button{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 14px;cursor:pointer}
+button:hover{border-color:var(--soft)}button.main{background:var(--accent);color:#2a1a08;border-color:var(--accent);font-weight:600}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+#work{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:20px;padding:0 22px 22px}
+#stage{position:relative;aspect-ratio:1.956;border-radius:12px;overflow:hidden;background:#171311;user-select:none}
+#stage canvas{position:absolute;inset:0;width:100%;height:100%}
+#stage.over{outline:2px dashed var(--accent)}
+.lamp{position:absolute;transform:translate(-50%,-22px);width:112px;padding:0;background:none;border:0;touch-action:none;cursor:grab;text-align:center;font-size:13px;line-height:1.2}
+.lamp i{display:block;width:44px;height:44px;margin:0 auto 5px;border-radius:50%;border:3px solid #fff8;background:#000}
+.lamp.strip i{width:88px;height:22px;margin:11px auto;border-radius:11px}
+.lamp[aria-pressed=true] i{border-color:#fff}
+.lamp span{background:#000a;border-radius:5px;padding:2px 6px;overflow-wrap:anywhere}
+#hint{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:38%;text-align:center;color:var(--soft);pointer-events:none}
+aside>section,#below>*{background:var(--panel);border-radius:12px;padding:16px}
+select{font:inherit;color:inherit;width:100%;grid-column:1/-1;background:var(--wall);border:1px solid var(--line);border-radius:8px;padding:8px}
+#tray{max-height:70vh;overflow:auto}.row{display:flex;gap:6px;margin-bottom:6px}
+.row button:first-child{flex:1;text-align:left;cursor:grab;background:var(--wall)}
+.row button:disabled{opacity:.5;cursor:default}.row small{display:block;color:var(--soft)}
+#below{display:flex;flex-wrap:wrap;gap:20px;margin-top:20px}#below>*{flex:1 1 300px}
+label{display:grid;grid-template-columns:1fr auto;gap:0 10px;margin-bottom:10px}label input[type=range]{grid-column:1/-1;width:100%;accent-color:var(--accent)}
+output{color:var(--soft);font-variant-numeric:tabular-nums}
+.bar{display:flex;flex-wrap:wrap;gap:8px}
+#setup{max-width:520px;margin:8vh auto;padding:28px;background:var(--panel);border-radius:12px}
+#setup input{background:var(--wall);border:1px solid var(--line);border-radius:8px;padding:8px 12px;width:190px}
+#ghost{position:fixed;z-index:9;pointer-events:none;background:var(--accent);color:#2a1a08;border-radius:8px;padding:6px 12px;transform:translate(-50%,-50%)}
+[hidden]{display:none!important}
+@media(max-width:900px){#work{grid-template-columns:1fr;padding:0 12px 12px}.lamp{width:80px;font-size:12px}#tray{max-height:none}}
+</style></head><body>
+<header><h1>Hue-Ambilight</h1><span id="status" role="status">Verbinde ...</span><button id="power" hidden></button></header>
+<section id="setup" hidden><h2>Hue Bridge verbinden</h2><p id="stext">Suche deine Bridge im Netzwerk ...</p>
+<div class="bar"><input id="ip" aria-label="IP-Adresse der Bridge" placeholder="192.168.0.x"><button class="main" id="pair">Verbinden</button></div></section>
+<main id="work" hidden><div><div id="stage"><canvas></canvas><div id="hint">Zieh deine Lampen hierher, so wie sie um den Fernseher stehen.</div></div>
+<div id="below"><section id="all"><h2>Alle Lampen</h2>
+<label>Helligkeit<output></output><input type="range" data-s="brightness" min=".1" max="2" step=".05"></label>
+<label>Farbkraft<output></output><input type="range" data-s="saturation" min="0" max="2.5" step=".05"></label>
+<label>Weiche Übergänge<output></output><input type="range" data-s="smoothing" min="0" max=".97" step=".01"></label>
+<details><summary>Farben sitzen an der falschen Stelle?</summary><p>Dreh den Farbrahmen, bis er zum Fernsehbild passt.</p>
+<div class="bar"><button data-turn="-1">Zurück drehen</button><button data-turn="1">Weiter drehen</button><button id="mirror">Spiegeln</button></div></details></section>
+<section id="one" hidden><h2></h2><label>Helligkeit dieser Lampe<output></output><input type="range" data-l="brightness" min="0" max="1.5" step=".05"></label>
+<label id="spread">Länge des Lichtbands<output></output><input type="range" data-l="spread" min="0" max="1.5" step=".05"></label>
+<div class="bar"><button id="blink">Blinken lassen</button><button id="remove">Entfernen</button></div></section></div></div>
+<aside><section id="tray"><h2>Verfügbare Lampen</h2><label>Raum<select id="room"></select></label><div id="list"></div><button id="refresh">Neu einlesen</button></section></aside></main>
+<script>
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)],stage=$('#stage'),cv=$('canvas'),g=cv.getContext('2d');
+let shown=null,cfg,live={leds:[],lamps:{}},sel=null,dragging=null,pairing=null,note='',noteUntil=0;
+const px=x=>(x+2.2)/4.4,pz=z=>(2-z)/4,lampOf=id=>cfg.lamps.find(l=>l.id===id);
+async function api(path,body){
+  const r=await fetch(path,body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  const d=await r.json();if(!r.ok)throw Error(d.error||'Unbekannter Fehler');return d}
+const say=t=>{note=t;noteUntil=Date.now()+8000};
+const send=(path,body)=>api(path,body).catch(e=>say(e.message));
+const timers={};const later=(k,f)=>{clearTimeout(timers[k]);timers[k]=setTimeout(f,150)};
+function el(tag,text,cls){const e=document.createElement(tag);if(text)e.textContent=text;if(cls)e.className=cls;return e}
+
+async function load(){
+  try{cfg=await api('/setup')}catch(e){say(e.message);setTimeout(load,5000);return}
+  $('#work').hidden=$('#power').hidden=!cfg.paired;$('#setup').hidden=cfg.paired;
+  if(cfg.paired)render();else search()}
+async function search(){
+  const d=await api('/find',{}).catch(()=>({bridges:[]}));
+  if(d.bridges.length)$('#ip').value=d.bridges[0];
+  $('#stext').textContent=d.bridges.length?'Bridge gefunden. Klick auf Verbinden und drück dann den runden Knopf auf der Bridge.':'Keine Bridge gefunden. Trag ihre IP-Adresse ein, sie steht in der Hue-App in den Einstellungen der Bridge.'}
+$('#pair').onclick=()=>{
+  const ip=$('#ip').value.trim();if(!ip)return $('#ip').focus();
+  clearInterval(pairing);const end=Date.now()+60000;let busy=false;
+  $('#stext').textContent='Drück jetzt den runden Knopf auf der Bridge ...';
+  pairing=setInterval(async()=>{if(busy)return;busy=true;
+    try{if((await api('/pair',{ip})).paired){clearInterval(pairing);load()}
+      else if(Date.now()>end){clearInterval(pairing);$('#stext').textContent='Der Knopf wurde nicht gedrückt. Klick noch einmal auf Verbinden.'}}
+    catch(e){clearInterval(pairing);$('#stext').textContent='Das hat nicht geklappt: '+e.message}busy=false},1000)};
+
+function render(){
+  $('#power').textContent=cfg.settings.on?'Pausieren':'Einschalten';$('#power').classList.toggle('main',!cfg.settings.on);
+  $$('.lamp').forEach(e=>e.remove());
+  for(const[id,p]of Object.entries(cfg.placed)){const l=lampOf(id);if(!l)continue;
+    const b=el('button','',`lamp${l.segments>1?' strip':''}`);b.append(el('i'),el('span',l.name));b.dataset.id=id;
+    b.setAttribute('aria-pressed',id===sel);b.style.left=px(p.x)*100+'%';b.style.top=pz(p.z)*100+'%';
+    b.onpointerdown=e=>{pick(id);dragging={id,e:b};b.setPointerCapture(e.pointerId)};
+    b.onpointermove=e=>{if(dragging&&dragging.id===id)move(id,...world(e))};
+    b.onpointerup=b.onpointercancel=()=>dragging=null;b.onfocus=()=>pick(id);
+    b.onkeydown=e=>{const d={ArrowLeft:[-.05,0],ArrowRight:[.05,0],ArrowUp:[0,.05],ArrowDown:[0,-.05]}[e.key];
+      if(d){e.preventDefault();move(id,cfg.placed[id].x+d[0],cfg.placed[id].z+d[1])}if(e.key==='Delete')drop(id)};
+    stage.append(b)}
+  $('#hint').hidden=Object.keys(cfg.placed).length>0;
+  const list=$('#list');list.replaceChildren();let room;
+  const rooms=[...new Set(cfg.lamps.map(l=>l.room))];
+  if(shown===null||shown&&!rooms.includes(shown))shown=rooms.find(r=>/wohn|living/i.test(r))||'';
+  $('#room').replaceChildren(new Option('Alle Räume',''),...rooms.map(r=>new Option(r,r)));$('#room').value=shown;
+  const here=cfg.lamps.filter(l=>!shown||l.room===shown),open=here.filter(l=>!cfg.placed[l.id]);
+  for(const l of open){if(!shown&&l.room!==room)list.append(el('h3',room=l.room));
+    const row=el('div','','row'),b=el('button',l.name);b.disabled=!l.sync;
+    const info=!l.sync?'Kann nicht synchronisiert werden':!l.color?'Nur Weiß, folgt der Helligkeit':l.segments>1?'Lichtband mit mehreren Farben':'';
+    if(info)b.append(el('small',info));
+    b.onclick=()=>{if(!b.moved)add(l.id)};chipDrag(b,l);row.append(b);
+    if(l.sync){const k=el('button','Blinken');k.setAttribute('aria-label',l.name+' blinken lassen');k.onclick=()=>send('/blink',{id:l.id});row.append(k)}
+    list.append(row)}
+  if(!open.length)list.append(el('p',here.length?'Alle Lampen aus dieser Auswahl sind platziert.':'Auf der Bridge sind keine Lampen.'));
+  $$('[data-s]').forEach(i=>{i.value=cfg.settings[i.dataset.s];show(i)});detail()}
+const show=i=>i.previousElementSibling.textContent=Math.round(i.value*100)+' %';
+function detail(){const l=sel&&cfg.placed[sel]&&lampOf(sel);$('#one').hidden=!l;if(!l)return;
+  $('#one h2').textContent=l.name;$('#spread').hidden=l.segments<2;
+  $$('[data-l]').forEach(i=>{i.value=cfg.placed[sel][i.dataset.l];show(i)})}
+function pick(id){sel=id;$$('.lamp').forEach(e=>e.setAttribute('aria-pressed',e.dataset.id===id));detail()}
+function world(e){const r=stage.getBoundingClientRect();return[(e.clientX-r.left)/r.width*4.4-2.2,2-(e.clientY-r.top)/r.height*4]}
+function move(id,x,z){const p=cfg.placed[id];p.x=Math.max(-2,Math.min(2,x));p.z=Math.max(-1.75,Math.min(1.85,z));
+  const b=$$('.lamp').find(e=>e.dataset.id===id);b.style.left=px(p.x)*100+'%';b.style.top=pz(p.z)*100+'%';
+  later('p'+id,()=>send('/place',{id,x:p.x,z:p.z}))}
+async function add(id,x,z){
+  if(x===undefined){const spots=[[-1.6,0],[1.6,0],[0,1.5],[0,-1.4],[-1.6,1.3],[1.6,1.3],[-1.6,-1.2],[1.6,-1.2],[-.8,1.5],[.8,1.5]];
+    const used=Object.values(cfg.placed);[x,z]=spots.find(s=>!used.some(p=>Math.hypot(p.x-s[0],p.z-s[1])<.4))||[0,0]}
+  try{await api('/place',{id,x,z});cfg.placed[id]={x,z,brightness:1,spread:.8};sel=id;render()}catch(e){say(e.message)}}
+async function drop(id){clearTimeout(timers['p'+id]);try{await api('/place',{id,remove:true});delete cfg.placed[id];sel=null;render()}catch(e){say(e.message)}}
+function chipDrag(b,l){let from,ghost;const over=e=>{const r=stage.getBoundingClientRect();return e.clientX>r.left&&e.clientX<r.right&&e.clientY>r.top&&e.clientY<r.bottom};
+  const end=()=>{from=null;if(ghost)ghost.remove();ghost=null;stage.classList.remove('over')};
+  b.onpointerdown=e=>{b.moved=false;if(e.pointerType==='mouse'&&!b.disabled){from=[e.clientX,e.clientY];b.setPointerCapture(e.pointerId)}};
+  b.onpointermove=e=>{if(!from)return;if(!ghost&&Math.hypot(e.clientX-from[0],e.clientY-from[1])>6){b.moved=true;ghost=el('div',l.name);ghost.id='ghost';document.body.append(ghost)}
+    if(ghost){ghost.style.left=e.clientX+'px';ghost.style.top=e.clientY+'px';stage.classList.toggle('over',over(e))}};
+  b.onpointerup=e=>{const hit=ghost&&over(e);end();if(hit)add(l.id,...world(e))};b.onpointercancel=end}
+
+$('#power').onclick=()=>{cfg.settings.on=!cfg.settings.on;send('/settings',{on:cfg.settings.on});render()};
+$$('[data-s]').forEach(i=>i.oninput=()=>{const k=i.dataset.s;cfg.settings[k]=+i.value;show(i);later(k,()=>send('/settings',{[k]:+i.value}))});
+$$('[data-l]').forEach(i=>i.oninput=()=>{const k=i.dataset.l,id=sel;cfg.placed[id][k]=+i.value;show(i);later(k+id,()=>send('/place',{id,[k]:+i.value}))});
+$$('[data-turn]').forEach(b=>b.onclick=()=>{const n=live.leds.length||96;cfg.settings.offset=(cfg.settings.offset+b.dataset.turn*Math.max(1,Math.round(n/48))+n)%n;send('/settings',{offset:cfg.settings.offset})});
+$('#mirror').onclick=()=>{cfg.settings.reverse=!cfg.settings.reverse;send('/settings',{reverse:cfg.settings.reverse})};
+$('#room').onchange=e=>{shown=e.target.value;render()};
+$('#blink').onclick=()=>send('/blink',{id:sel});$('#remove').onclick=()=>drop(sel);
+$('#refresh').onclick=async()=>{try{cfg=await api('/refresh',{});render()}catch(e){say(e.message)}};
+
+function draw(){
+  const w=stage.clientWidth,h=stage.clientHeight;if(!w)return;
+  if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}
+  g.globalCompositeOperation='source-over';g.fillStyle='#171311';g.fillRect(0,0,w,h);g.globalCompositeOperation='lighter';
+  const glow=(x,y,r,c,a)=>{const q=g.createRadialGradient(x,y,0,x,y,r);q.addColorStop(0,`rgba(${c},${a})`);q.addColorStop(1,`rgba(${c},0)`);g.fillStyle=q;g.fillRect(x-r,y-r,2*r,2*r)};
+  for(const[id,cs]of Object.entries(live.lamps)){const p=cfg.placed[id];if(!p)continue;
+    cs.forEach((c,i)=>{const x=p.x+(cs.length>1?p.spread*(i/(cs.length-1)*2-1):0);glow(px(x)*w,pz(p.z)*h,w*.2,c,cs.length>1?.4:.75)})}
+  g.globalCompositeOperation='source-over';
+  const l=px(-1)*w,t=pz(1)*h,tw=w/2.2,th=h/2;g.fillStyle='#050505';g.fillRect(l-3,t-3,tw+6,th+6);
+  const s=Math.max(8,w*.018);for(const[x,z,...c]of live.leds){g.fillStyle=`rgb(${c})`;
+    const X=l+(x+1)/2*tw,Y=t+(1-z)/2*th;g.fillRect(Math.max(l,Math.min(l+tw-s,X-s/2)),Math.max(t,Math.min(t+th-s,Y-s/2)),s,s)}
+  $$('.lamp').forEach(b=>{const cs=live.lamps[b.dataset.id],i=b.firstChild;
+    i.style.background=!cs?'#000':cs.length>1?`linear-gradient(90deg,${cs.map(c=>`rgb(${c})`)})`:`rgb(${cs[0]})`})}
+async function tick(){
+  try{live=await api('/state');const st=$('#status'),n=Date.now()<noteUntil;st.textContent=n?note:live.status;
+    st.classList.toggle('bad',n||live.status.startsWith('Fehler'))}
+  catch(e){$('#status').textContent='Keine Verbindung zu Hue-Ambilight. Läuft es noch?';live={leds:[],lamps:{}}}
+  if(cfg&&cfg.paired)draw();setTimeout(tick,live.poll||80)}
+load();tick();
+</script></body></html>

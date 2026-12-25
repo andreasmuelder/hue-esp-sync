@@ -1,0 +1,11 @@
+.DS_Store
+.venv/
+__pycache__/
+.pio/
+.platformio/
+.vscode/
+
+# saved pairing and flash dumps contain credentials
+.hue_ambilight.json
+*.bin
+.env

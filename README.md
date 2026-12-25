@@ -9,6 +9,11 @@ Samsung TV (TizenAmbilight) --UDP--> ESP32 --Hue Entertainment (DTLS)--> Hue bri
 
 Tested with a Samsung Q95T (2020), two Hue Play bars and an ESP32-D0WDQ6.
 
+<p>
+  <img src="docs/desktop.png" width="70%" alt="Web interface on a computer: lamps around the TV picture, sliders below">
+  <img src="docs/mobile.png" width="26%" alt="Web interface on a phone">
+</p>
+
 ## Features
 
 - Web interface on the ESP32: drag the lamps to where they stand around the TV, with a live preview
@@ -108,3 +113,7 @@ pio run              # firmware
 
 [TizenAmbilight](https://github.com/RitwickVerma/TizenAmbilight) by Ritwick Verma reads the picture on the TV. This
 project is not affiliated with Signify, Philips Hue or Samsung.
+
+## License
+
+[MIT](LICENSE)
